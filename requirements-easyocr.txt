@@ -1,0 +1,2 @@
+-r requirements-ocr.txt
+easyocr>=1.7,<2
