@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Invoice Desk | Document AI</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+  <script src="/static/comparison.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="brand-icon">ID</span> Invoice Desk<span class="brand-dot"></span></a>
+    <p class="nav-label">WORKSPACE</p>
+    <button class="nav active" id="all-documents"><span>&#9638;</span> Invoice workspace <span id="nav-count">0</span></button>
+    <div class="side-bottom"><span class="status-dot"></span> Local workspace<p>Your review. Your approval.<br>No automatic accounting posts.</p></div>
+  </aside>
+  <main>
+    <header><span>Workspace <span class="slash">/</span> Purchase invoices</span><span class="avatar">YB</span></header>
+    <section class="heading">
+      <div><p class="eyebrow">DOCUMENTS TO DECISIONS</p><h1>Less entry. More clarity.</h1><p class="muted">Scan an invoice, verify the details, and make it accounting-ready.</p></div>
+      <button class="primary" id="upload-button">+ Upload invoice</button>
+    </section>
+    <section class="pipeline" aria-label="Processing pipeline">
+      <div><span class="step">01</span><strong>Scan &amp; upload</strong><small>PDF or invoice photo</small></div><span class="arrow">&#8594;</span>
+      <div><span class="step">02</span><strong>Extract with AI</strong><small>Google Document AI</small></div><span class="arrow">&#8594;</span>
+      <div><span class="step">03</span><strong>Review &amp; correct</strong><small>You stay in control</small></div><span class="arrow">&#8594;</span>
+      <div><span class="step">04</span><strong>Approve &amp; export</strong><small>Structured JSON or CSV</small></div>
+    </section>
+    <div id="config-banner" class="banner"></div>
+    <div id="message" role="status" aria-live="polite" hidden></div>
+    <section class="stats">
+      <div><span>Total documents</span><strong id="total-count">0</strong><small>In your workspace</small></div>
+      <div><span>Awaiting review</span><strong id="draft-count">0</strong><small>Verify before approving</small></div>
+      <div><span>Approved</span><strong id="approved-count">0</strong><small>Ready for export</small></div>
+    </section>
+    <section class="workspace">
+      <div class="panel-title"><div><h2>Invoice workspace</h2><p class="muted">A clear view of every document, from upload to approval.</p></div></div>
+      <div class="toolbar">
+        <div class="tabs" role="group" aria-label="Filter invoices"><button data-filter="all" class="selected">All documents</button><button data-filter="draft">Awaiting review</button><button data-filter="approved">Approved</button></div>
+        <input type="search" id="search" placeholder="Search supplier or invoice..." aria-label="Search invoices">
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>DOCUMENT / SUPPLIER</th><th>INVOICE NO.</th><th>DATE</th><th>AMOUNT</th><th>STATUS</th><th></th></tr></thead><tbody id="invoice-list"></tbody></table></div>
+      <div id="empty" class="empty"><span class="empty-icon">&#128196;</span><h3>Your next invoice starts here</h3><p>Upload a PDF or take a photo on your phone.<br>We'll help turn the details into structured data.</p><button id="empty-upload" class="primary">Upload your first invoice</button><small>PDF, PNG, JPEG &middot; up to 20 MB &middot; one invoice per file</small></div>
+    </section>
+    <footer>Inspired by the upload &rarr; review &rarr; approve workflow in TallyIra. Independent app, not affiliated with Tally.</footer>
+  </main>
+  <dialog id="upload-dialog">
+    <div class="dialog-title"><h2>Upload an invoice</h2><button class="icon-button" id="close-upload" aria-label="Close upload">&#10005;</button></div>
+    <p class="muted">Choose a scanned PDF or a clear photo. One invoice per file.</p>
+    <label class="drop-zone" id="drop-zone"><span class="empty-icon">&#8593;</span><strong id="file-label">Choose a file or drop it here</strong><small>PDF, PNG or JPEG &middot; max 20 MB</small><input type="file" id="file" accept="application/pdf,image/png,image/jpeg"></label>
+    <label class="camera-label">On mobile: <input type="file" id="camera" accept="image/*" capture="environment"> take an invoice photo</label>
+    <fieldset id="engine-selection"><legend>OCR engine</legend>
+      <label><input type="radio" name="engine" value="google" checked> Google Document AI (paid)</label>
+      <label><input type="radio" name="engine" value="paddleocr"> PaddleOCR</label>
+      <label><input type="radio" name="engine" value="tesseract"> Tesseract</label>
+      <label><input type="radio" name="engine" value="easyocr"> EasyOCR</label>
+      <label><input type="radio" name="engine" value="local_vision"> Local Vision AI</label>
+      <label><input type="radio" name="engine" value="all"> Compare All</label>
+      <label><input type="radio" name="engine" value="free"> Compare Free Engines Only</label>
+    </fieldset>
+    <details><summary>Optional local preprocessing (per engine)</summary><div id="preprocessing"></div></details>
+    <label class="consent" id="consent-label"><input type="checkbox" id="consent"> I agree to send this invoice to Google Cloud Document AI. Charges may apply.</label>
+    <p class="muted small">Google uploads and explicitly created drafts are saved on this computer; comparisons are read-only unless you save them. Never upload data you are not authorized to process.</p>
+    <div id="upload-error" class="error" role="alert" hidden></div>
+    <button class="primary full" id="extract-button">Process invoice</button>
+  </dialog>
+  <dialog id="comparison-dialog">
+    <div class="dialog-title"><div><h2>OCR comparison</h2><p class="muted small">Read-only test. Local engines have no per-page API fee, but use computing resources.</p></div><button class="icon-button" id="close-comparison" aria-label="Close comparison">&#10005;</button></div>
+    <p id="comparison-progress" role="status"></p>
+    <div class="comparison-preview"><strong>Original</strong><div id="comparison-original"></div></div>
+    <div id="comparison-results" class="comparison-results"></div>
+    <details><summary>Optional verified reference for accuracy</summary>
+      <p class="muted small">Enter verified JSON. Include fields, line_items, invoice_type and/or reference_text. Missing values are not scored.</p>
+      <textarea id="reference" rows="10" spellcheck="false">{
+  "reference_text": "",
+  "fields": {"invoice_id": "", "invoice_date": "", "total_amount": ""},
+  "invoice_type": "",
+  "line_items": []
+}</textarea>
+      <label class="consent"><input type="checkbox" id="reference-verified"> I verified the reference against the invoice.</label>
+      <button class="secondary" id="evaluate-comparison">Evaluate</button><div id="evaluation-error" class="error" hidden></div>
+    </details>
+    <button class="secondary" id="download-comparison">Download comparison JSON</button>
+    <button class="secondary" id="save-comparison">Save comparison in data folder</button>
+  </dialog>
+  <dialog id="review-dialog">
+    <div class="dialog-title"><div><p class="eyebrow">REVIEW BEFORE YOU APPROVE</p><h2 id="review-title">Review invoice</h2></div><button class="icon-button" id="close-review" aria-label="Close review">&#10005;</button></div>
+    <div id="review-source" class="banner"></div>
+    <div class="review-layout">
+      <section class="preview"><div class="preview-toolbar"><strong>Original document</strong><a id="original-link" target="_blank" rel="noopener">Open original &#8599;</a></div><div id="document-preview"></div></section>
+      <section class="review-form">
+        <div class="form-heading"><h3>Extracted details</h3><label>Tax treatment <select id="tax-mode"><option value="general">General / non-GST</option><option value="gst">Indian GST</option></select></label></div>
+        <p class="muted small">Amber marks AI confidence below 85%. Blank means not extracted. Edits keep the original extraction confidence; approval confirms your review.</p>
+        <div id="fields" class="field-grid"></div>
+        <div class="form-heading"><h3>Line items</h3><button class="secondary" id="add-line">+ Add line</button></div>
+        <div class="table-wrap"><table class="lines"><thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th><th>HSN</th><th></th></tr></thead><tbody id="line-items"></tbody></table></div>
+        <p class="muted small">GST split and HSN may need manual entry. Product codes are not treated as HSN. Always compare against the original.</p>
+        <div id="review-issues" class="validation" role="status"></div>
+        <div id="review-error" class="error" role="alert" hidden></div>
+      </section>
+    </div>
+    <div class="review-actions"><span id="save-status">Unsaved changes are not exported.</span><div><a id="export-json" class="secondary" hidden>Export JSON</a><a id="export-csv" class="secondary" hidden>Export CSV</a><button class="secondary" id="save-button">Save draft</button><button class="primary" id="approve-button">Approve invoice</button></div></div>
+  </dialog>
+</body>
+</html>
