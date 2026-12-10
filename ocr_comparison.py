@@ -212,15 +212,25 @@ class LocalVisionProvider:
                     raise OCRSetupError("Ollama did not report vision capability for this model. Install a supported vision model.")
                 texts, native = [], []
                 for page in pages:
-                    response = client.post("/api/generate", json={
+                    payload = {
                         "model": model, "stream": False, "format": "json",
                         "prompt": ("Return JSON with raw_text containing the visible invoice transcription, "
                                    "and fields containing visibly stated invoice fields. Do not infer missing information. "
                                    "Use an empty string or null when a value is not visible."),
                         "images": [base64.b64encode(image_png(page)).decode("ascii")],
-                    })
+                    }
+                    response = client.post("/api/generate", json=payload)
                     response.raise_for_status()
-                    result = json.loads(response.json()["response"])
+                    raw_response = response.json().get("response", "").strip()
+                    if not raw_response:
+                        fallback_payload = {k: v for k, v in payload.items() if k != "format"}
+                        fallback_payload["think"] = False
+                        response = client.post("/api/generate", json=fallback_payload)
+                        response.raise_for_status()
+                        raw_response = response.json().get("response", "").strip()
+                    if raw_response.startswith("```"):
+                        raw_response = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_response, flags=re.IGNORECASE).strip()
+                    result = json.loads(raw_response)
                     if not isinstance(result, dict) or not isinstance(result.get("raw_text"), str):
                         raise OCRSetupError("The vision model returned invalid JSON; choose a compatible model.")
                     texts.append(result["raw_text"])
